@@ -1,9 +1,8 @@
 // src/components/TokenBalance.tsx
 import { useState } from "react";
 import { useWeb3 } from "../context/Web3Context";
-import { Contract, formatUnits } from "ethers";
+import { Contract, formatUnits, isAddress } from "ethers";
 
-// Minimal ERC20 ABI
 const ERC20_ABI = [
   "function balanceOf(address owner) view returns (uint256)",
   "function decimals() view returns (uint8)",
@@ -15,43 +14,70 @@ export default function TokenBalance() {
   const [tokenAddress, setTokenAddress] = useState<string>("");
   const [balance, setBalance] = useState<number | null>(null);
   const [symbol, setSymbol] = useState<string>("");
+  const [error, setError] = useState<string>("");
 
   const fetchTokenBalance = async () => {
-    if (!provider || !account || !tokenAddress) return;
+    setBalance(null);
+    setSymbol("");
+    setError("");
 
-    const contract = new Contract(tokenAddress, ERC20_ABI, provider);
-    const [rawBalance, decimals, tokenSymbol] = await Promise.all([
-      contract.balanceOf(account),
-      contract.decimals(),
-      contract.symbol(),
-    ]);
+    if (!provider || !account) {
+      setError("Connect your wallet first!");
+      return;
+    }
 
-    setBalance(Number(formatUnits(rawBalance, decimals)));
-    setSymbol(tokenSymbol);
+    // Validate Ethereum address format
+    if (!isAddress(tokenAddress)) {
+      setError("Invalid Ethereum address!");
+      return;
+    }
+
+    try {
+      const contract = new Contract(tokenAddress, ERC20_ABI, provider);
+
+      // Attempt to read token data
+      const [rawBalance, decimals, tokenSymbol] = await Promise.all([
+        contract.balanceOf(account),
+        contract.decimals(),
+        contract.symbol(),
+      ]);
+
+      setBalance(Number(formatUnits(rawBalance, decimals)));
+      setSymbol(tokenSymbol);
+    } catch (err) {
+      console.error(err); // For debugging
+      setError("Invalid token or unable to fetch balance!");
+    }
   };
 
   return (
-    <div className="mt-6">
-      <h3 className="text-lg font-semibold">Check Token Balance</h3>
-      <div className="flex items-center gap-2 mt-2">
+    <div className="mt-6 p-4 border rounded-md shadow-md max-w-lg">
+      <h3 className="text-xl font-semibold mb-4 text-gray-800">Check Token Balance</h3>
+
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
         <input
           type="text"
-          placeholder="ERC20 Token Address"
+          placeholder="ERC20 Token Address (0x...)"
           value={tokenAddress}
           onChange={(e) => setTokenAddress(e.target.value)}
-          className="border px-2 py-1 rounded w-96"
+          className={`border px-3 py-2 rounded w-full sm:w-96 focus:outline-none focus:ring-2 ${
+            error ? "border-red-500 focus:ring-red-400" : "border-gray-300 focus:ring-green-400"
+          }`}
         />
+
         <button
           onClick={fetchTokenBalance}
-          className="px-4 py-2 bg-green-600 text-white rounded"
+          className="px-4 py-2 rounded bg-green-600 hover:bg-green-700 text-white mt-2 sm:mt-0"
         >
           Check
         </button>
       </div>
 
-      {balance !== null && (
-        <p className="mt-2">
-          {balance} {symbol}
+      {error && <p className="text-red-500 mt-3">{error}</p>}
+
+      {balance !== null && !error && (
+        <p className="mt-3 text-gray-700 font-medium">
+          Balance: {balance} {symbol}
         </p>
       )}
     </div>
